@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<title>Turni di lavoro</title>
+<meta name="claude:search" content="Generatore di turni di lavoro mensili in italiano. Si impostano persone, contratti, abilitazioni, ferie e fabbisogno; la pagina genera il calendario, segnala le regole violate e conta ore, notti e weekend. Tabella ampia con turni colorati e testata blu. Detto anche turnario, pianificazione turni, shift scheduler, rota.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b1020,#eef1fb);--dim:light-dark(#505872,#a5adc8);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#cfd6ec,#2b3454);--blue:light-dark(#1240e0,#8ea6ff);--strip:light-dark(#1240e0,#1a2f94);--red:light-dark(#c4162a,#ff8b93);--redbg:light-dark(#ffe3e5,#4a1420);--amb:light-dark(#8a5200,#ffc46b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}h2{font-size:24px}h3{margin:0;font-size:17px}p{margin:0;max-width:70ch}
+button,select,input{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 12px}
+button{cursor:pointer;font-weight:500}button:hover{border-color:var(--blue)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pri{background:var(--strip);color:#fff;border-color:var(--strip);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.dim{color:var(--dim);font-size:14px}
+.pad{padding-inline:max(16px,2.5vw)}[hidden]{display:none!important}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--strip);margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--strip);color:#fff;padding-block:14px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+header h1{font-size:32px;margin-right:auto}
+header button,header select{background:transparent;color:#fff;border-color:#ffffff80}header option{color:#000;background:#fff}
+header .go{background:#fff;color:#1240e0;font-weight:700;border-color:#fff}header :focus-visible{outline-color:#fff}
+nav{display:flex;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{flex:none;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:0 14px}nav button[aria-selected=true]{border-color:var(--blue);font-weight:700}
+#msg{padding-block:10px;background:var(--zone);border-bottom:1px solid var(--line)}
+</style>
+<header class="pad"><h1>Turni</h1>
+ <div class="row"><select id="mese" aria-label="Mese"></select><select id="anno" aria-label="Anno"></select></div>
+ <div class="row"><button id="undo">Annulla</button><button id="redo">Ripeti</button><button id="gen" class="go">Genera turni</button></div>
+</header>
+<nav class="pad" role="tablist"><button role="tab" data-tab="cal">Calendario</button><button role="tab" data-tab="ppl">Personale</button><button role="tab" data-tab="reg">Regole e fabbisogno</button><button role="tab" data-tab="dat">Stampa e backup</button></nav>
+<div id="msg" class="pad" role="status" hidden></div>
+<main>
+
+<style>
+section{padding-block:20px 40px}
+#tools{margin-bottom:12px}#tools button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.scroll{overflow-x:auto}
+#grid{border-collapse:separate;border-spacing:0;font-size:14px;width:100%;user-select:none}
+#grid th,#grid td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0;text-align:center;font-weight:500}
+#grid .name{position:sticky;left:0;z-index:2;background:var(--bg);text-align:left;padding:4px 10px 4px max(16px,2.5vw);min-width:190px;max-width:230px;font-weight:600;overflow-wrap:anywhere}
+#grid .name small{display:block;font-weight:400;font-size:13px;color:var(--dim)}
+#grid thead th{border-top:1px solid var(--line)}
+#grid button{display:block;width:100%;min-width:50px;min-height:50px;border:0;border-radius:0;background:none;padding:2px;font-size:14px;line-height:1.25;font-weight:600}
+#grid button small{display:block;font-size:13px;font-weight:400}
+#grid td{height:1px}#grid td button{height:100%}#grid .we{background:var(--zone)}#grid button:hover{box-shadow:inset 0 0 0 2px var(--blue)}
+#grid button.bad{box-shadow:inset 0 0 0 3px var(--red)}#grid button.warn{box-shadow:inset 0 0 0 2px var(--amb)}
+#grid button:focus-visible{outline-offset:-3px}
+#grid .pin{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.s530{background:light-dark(#ffe08a,#6b5200)!important}.s700{background:light-dark(#ffc9a3,#7a3d12)!important}.s800{background:light-dark(#c9e4ff,#174a78)!important}.s900{background:light-dark(#a9d2fb,#1d5c96)!important}.s1030{background:light-dark(#dccbff,#4b3485)!important}.sN{background:#1b2350!important;color:#fff}:root .sN{border:0}
+.sF{background:repeating-linear-gradient(135deg,var(--zone) 0 5px,var(--line) 5px 7px)!important}.sX{background:var(--line)!important}.sR{color:var(--dim)}
+#grid .cov td button{min-height:34px;font-weight:500}#grid .cov .name{font-weight:500}
+#grid .miss{background:var(--redbg)!important;color:var(--red);font-weight:700}#grid .soft{color:var(--amb);font-weight:700}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:32px;padding-top:28px}@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.tab{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin-top:10px}.tab th,.tab td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--line)}.tab th:first-child,.tab td:first-child{text-align:left}.tab th{font-size:14px;color:var(--dim);font-weight:500}.tab td{font-weight:600}
+#iss{list-style:none;padding:0;margin:10px 0 0;max-height:340px;overflow:auto}#iss button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 4px;font-weight:400;font-size:15px}
+#iss .e b{color:var(--red)}#iss .w b{color:var(--amb)}
+@media(max-width:600px){#grid .name{min-width:104px;max-width:104px;padding-left:12px;padding-right:4px}.tab{font-size:14px}.tab th,.tab td{padding-inline:4px}.tab th{font-size:13px}}
+</style>
+<section id="cal">
+ <div class="pad"><div class="row" id="tools" role="group" aria-label="Cosa fa il clic sulle celle"></div><p class="dim" id="hint" style="margin-bottom:12px"></p></div>
+ <div class="scroll"><table id="grid"></table></div>
+ <div class="pad two">
+  <div><h2>Riepilogo del mese</h2><div class="scroll"><table class="tab" id="stats"></table></div></div>
+  <div><h2 id="isst">Da controllare</h2><ul id="iss"></ul></div>
+ </div>
+</section>
+
+<style>
+.card{border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:12px}
+#plist{display:grid;gap:14px;margin-block:16px}
+.ph{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}@media(max-width:600px){.ph{grid-template-columns:minmax(0,1fr)}}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--dim)}label.f input,label.f select{color:var(--ink);font-size:16px;width:100%}
+.ck{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding-right:10px}
+</style>
+<section id="ppl" class="pad" hidden><h2>Personale</h2><div id="plist"></div><button id="padd" class="pri">Aggiungi persona</button></section>
+
+<style>
+.st{display:inline-flex;align-items:center;gap:4px}.st button{width:44px;padding:0;font-size:20px}.st output{width:28px;text-align:center;font-weight:700}
+.need{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-block:12px 36px}
+#rlist{display:grid;gap:8px;margin-block:12px}#rlist div{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
+</style>
+<section id="reg" class="pad" hidden>
+ <h2>Persone richieste per turno</h2><p class="dim">Vale per tutti i giorni che non hai modificato singolarmente. Per cambiare un solo giorno, clicca la data nel calendario.</p>
+ <div class="cols"><div class="card"><h3>Lunedì – venerdì</h3><div class="need" id="nwk"></div></div><div class="card"><h3>Sabato – domenica</h3><div class="need" id="nwe"></div></div></div>
+ <h2>Notti</h2>
+ <div class="cols"><label class="f">Durata della notte (dalle 22:00)<select id="nh"></select></label><label class="f">Giorni liberi obbligatori dopo le notti<select id="mf"><option value="1">1 giorno</option><option value="2">2 giorni</option></select></label><label class="f">Giorni liberi preferiti dopo le notti<select id="pf"><option value="1">1 giorno</option><option value="2">2 giorni</option><option value="3">3 giorni</option></select></label></div>
+ <h2>Vincoli tra persone</h2>
+ <div id="rlist"></div>
+ <div class="row"><select id="ra" aria-label="Prima persona"></select><select id="rt" aria-label="Tipo di vincolo"><option value="no|same">mai nello stesso turno di</option><option value="no|overlap">mai in orari sovrapposti con</option><option value="yes|">preferibilmente insieme a</option></select><select id="rb" aria-label="Seconda persona"></select><button id="radd" class="pri">Aggiungi vincolo</button></div>
+ <h2 style="margin-top:36px">Regole sempre attive</h2><p style="margin-top:8px">Massimo 5 giorni lavorativi di fila, almeno 12 ore tra un turno e il successivo, giorni alla settimana secondo il contratto (lunedì–domenica). I giorni di ferie contano nei giorni settimanali del contratto; quelli segnati “Assente” no.</p>
+</section>
+
+<section id="dat" class="pad" hidden><h2>Stampa e backup</h2>
+ <div class="cols"><div class="card"><h3>Il mese</h3><p id="prnote">Stampa il calendario o salvalo come PDF, oppure scarica una tabella da aprire in Excel.</p><div class="row"><button id="prt">Stampa o PDF</button><button id="csv">Tabella per Excel</button></div></div>
+ <div class="card"><h3>Copia di sicurezza</h3><p id="where"></p><div class="row"><button id="exp">Salva backup</button><button id="impb">Carica backup</button><input type="file" id="imp" accept=".json,application/json" hidden></div></div></div>
+</section>
+</main>
+
+<style>
+dialog{border:0;border-radius:10px;padding:20px;width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--bg);color:var(--ink);box-shadow:0 12px 50px #0007}dialog::backdrop{background:#0a0d1899}
+dialog h2{margin-bottom:12px}.opts{display:grid;gap:6px;margin-block:12px}.opts button{text-align:left;padding:8px 12px;display:block}.opts button small{display:block;font-size:14px;font-weight:400}.opts .e small{color:var(--red)}.opts .w small{color:var(--amb)}.opts [aria-current=true]{outline:2px solid var(--blue)}
+@media print{@page{size:A4 landscape;margin:8mm}:root,:root[data-theme]{color-scheme:light}header .row,nav,#tools,#hint,#msg,.two>div:last-child,.cov,.no-print{display:none!important}header{background:none;color:#000;padding:0 0 6px}#grid{width:100%;table-layout:fixed}#grid .name{position:static;padding:2px;min-width:0;width:24mm;font-size:9px}#grid .name small{font-size:8px}#grid button{min-width:0;min-height:26px;font-size:8.5px;padding:0;box-shadow:none!important}#grid button small{font-size:7.5px}.scroll{overflow:visible}.two{grid-template-columns:1fr;padding-top:12px}.tab th,.tab td{padding:3px}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+<dialog id="dlg"></dialog>
+
+<script>
+{
+// ---------- Regole e generatore (nessuna dipendenza dalla pagina) ----------
+const CONTRACTS = {
+  pt6: { name: 'Part-time 6h', h: 6, days: 5 },
+  pt7: { name: 'Part-time 7h', h: 7, days: 5 },
+  ft: { name: 'Full-time 7h30', h: 7.5, days: 5 },
+  vert: { name: 'Part-time verticale', h: 7.5, days: 4 },
+};
+// Codici: indice nell'array = numero usato dal generatore
+const CODES = ['', '530', '700', '800', '900', '1030', 'N', 'F', 'X', 'R'];
+const NUM = Object.fromEntries(CODES.map((c, i) => [c, i]));
+const START = [0, 5.5, 7, 8, 9, 10.5, 22];
+const LABEL = ['Libero', '5:30', '7:00', '8:00', '9:00', '10:30', 'Notte', 'Ferie', 'Assente', 'Riposo'];
+const SLOTS = [
+  { k: 'A', name: '5:30', codes: [1], gap: 3000 },
+  { k: 'B', name: '7:00', codes: [2], gap: 3000 },
+  { k: 'C', name: '8:00 o 9:00', codes: [3, 4], gap: 400 },
+  { k: 'D', name: '10:30', codes: [5], gap: 3000 },
+  { k: 'N', name: 'Notte', codes: [6], gap: 6000 },
+];
+const SLOT_OF = [-1, 0, 1, 2, 2, 3, 4];
+const MAX_RUN = 5, MIN_REST = 12, WEEK_REST = 35, HARD = 20000;
+const isWork = v => v >= 1 && v <= 6;
+
+const defaultConfig = () => ({
+  nightH: 7.5, minFree: 1, prefFree: 2,
+  base: { wk: { A: 1, B: 1, C: 1, D: 1, N: 1 }, we: { A: 2, B: 0, C: 0, D: 0, N: 1 } },
+  people: ['pt6', 'pt6', 'pt7', 'ft', 'ft', 'vert'].map((c, i) => ({
+    id: 'p' + (i + 1), name: 'Persona ' + (i + 1), contract: c, no: [],
+  })),
+  rules: [],
+});
+
+// Date come numero di giorni (UTC solo per il calcolo: nessun problema di ora legale)
+const serial = (y, m, d) => Math.round(Date.UTC(y, m - 1, d) / 864e5);
+const fromSerial = s => { const t = new Date(s * 864e5); return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() }; };
+const monday0 = s => (((s + 3) % 7) + 7) % 7; // 0 = lunedì
+const mkey = (y, m) => y + '-' + String(m).padStart(2, '0');
+const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const fmtH = h => { const t = Math.round(h * 60) % 1440; return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+
+// Orario di un turno: [inizio, fine, ore pagate]. La pausa 13-14 allunga l'uscita di 1 ora.
+function span(person, v, cfg) {
+  if (v === 6) return [22, 22 + cfg.nightH, cfg.nightH];
+  const h = CONTRACTS[person.contract].h, s = START[v];
+  return [s, s + h + (s < 13 && s + h > 13 ? 1 : 0), h];
+}
+const activePeople = (cfg, key) => cfg.people.filter(p => !p.offFrom || key < p.offFrom);
+const cellAt = (st, pid, s) => { const t = fromSerial(s); return st.months[mkey(t.y, t.m)]?.cells?.[pid]?.[t.d]; };
+function needAt(st, y, m, d) {
+  const own = st.months[mkey(y, m)]?.need?.[d];
+  if (own) return own;
+  return monday0(serial(y, m, d)) > 4 ? st.cfg.base.we : st.cfg.base.wk;
+}
+
+// Finestra: dal lunedì della settimana prima al termine della settimana dopo
+function frame(y, m) {
+  const first = serial(y, m, 1), n = daysIn(y, m), s0 = first - monday0(first) - 7;
+  const last = first + n - 1, s1 = last + (6 - monday0(last)) + 7;
+  return { s0, len: s1 - s0 + 1, lo: first - s0, hi: first - s0 + n };
+}
+function rowInfo(st, p, f, extra = {}) {
+  const S = [0], E = [0], can = [true];
+  for (let v = 1; v <= 6; v++) { const [a, b] = span(p, v, st.cfg); S[v] = a; E[v] = b; can[v] = !p.no.includes(CODES[v]); }
+  return { ...f, S, E, can, max: CONTRACTS[p.contract].days, minFree: st.cfg.minFree, prefFree: Math.max(st.cfg.prefFree, st.cfg.minFree), tgtN: 0, ...extra };
+}
+
+// Un'unica funzione controlla le regole sia per il generatore sia per gli avvisi.
+// Restituisce il costo; se "out" è passato, vi aggiunge i problemi trovati.
+function evalRow(R, a, out) {
+  const { len, lo, hi, S, E, can } = R;
+  let hard = 0, soft = 0, run = 0, nights = 0, wends = 0, prev = -1, chain = 0;
+  const bad = (i0, i1, k, msg, lvl) => {
+    if (i1 < lo || i0 >= hi) return;
+    if (lvl !== 'warn') hard++;
+    if (out) out.push({ i: Math.min(Math.max(i1, lo), hi - 1), k, msg, lvl: lvl || 'err' });
+  };
+  for (let i = 0; i < len; i++) {
+    const v = a[i];
+    if (!(v >= 1 && v <= 6)) { run = 0; continue; }
+    if (!can[v]) bad(i, i, 'can', out && `non è abilitato al turno ${LABEL[v]}`);
+    if (++run > MAX_RUN) bad(i - run + 1, i, 'run', out && `lavora ${run} giorni di fila (massimo ${MAX_RUN})`);
+    if (prev === i - 1 && i > 0) {
+      const rest = 24 + S[v] - E[a[prev]];
+      if (rest < MIN_REST) bad(prev, i, 'rest', out && `solo ${fmtDur(rest)} di stacco dal turno precedente (minimo ${MIN_REST} ore)`);
+    }
+    if (prev >= 0) {
+      const gap = (i - prev) * 24 + S[v] - E[a[prev]];
+      if (gap >= WEEK_REST) chain = i;
+      else if ((i - chain) * 24 + E[v] - S[a[chain]] > 168 && i >= lo && prev < hi) {
+        soft += 60;
+        if (out) { bad(chain, i, 'week35', `oltre 7 giorni senza un riposo di ${WEEK_REST} ore consecutive: verifica il riposo settimanale`, 'warn'); }
+        chain = i;
+      }
+    } else chain = i;
+    if (v === 6) {
+      if (i >= lo && i < hi) nights++;
+      if (a[i + 1] !== 6) { // fine del blocco di notti
+        for (let j = 1; j <= R.prefFree && i + j < len; j++) if (a[i + j] >= 1 && a[i + j] <= 6) {
+          if (j <= R.minFree) bad(i, i + j, 'night', out && `dopo la notte serve almeno ${R.minFree === 1 ? '1 giorno' : R.minFree + ' giorni'} di riposo`);
+          else if (i >= lo && i < hi) soft += 12;
+          break;
+        }
+        if (i >= lo && i < hi) soft += a[i - 1] === 6 ? 25 : 60;
+      }
+    }
+    prev = i;
+  }
+  for (let w = 0; w < len; w += 7) {
+    let k = 0, fer = 0, free = 0, inside = true;
+    for (let i = w; i < w + 7; i++) {
+      const v = a[i];
+      if (v >= 1 && v <= 6) k++; else if (v === 7) fer++; else if (v === 0) free++;
+      if (i < lo || i >= hi) inside = false;
+    }
+    if (k && k + fer > R.max) for (let x = k + Math.min(fer, R.max) - R.max; x > 0; x--)
+      if (!out || x === 1) bad(w, w + 6, 'days', out && (fer ? `settimana con ${k} ${k > 1 ? 'turni' : 'turno'} e ${fer} ${fer > 1 ? 'giorni' : 'giorno'} di ferie (contratto: ${R.max} giorni)` : `settimana con ${k} turni (contratto: ${R.max} giorni)`));
+    if (inside) { const sh = Math.min(R.max - k - fer, free); if (sh > 0) soft += sh * sh * 8; }
+    const we = [w + 5, w + 6].some(i => i >= lo && i < hi && a[i] >= 1 && a[i] <= 6);
+    if (we) wends++;
+  }
+  for (let i = lo + 1; i < hi - 1; i++) if (!isWork(a[i]) && isWork(a[i - 1]) && isWork(a[i + 1])) soft += 3;
+  if (R.can[6]) soft += 80 * (nights - R.tgtN) ** 2;
+  soft += 60 * wends * wends;
+  R.hard = hard; R.nights = nights; R.wends = wends;
+  return hard * HARD + soft;
+}
+const fmtDur = h => { const t = Math.round(h * 60); return Math.floor(t / 60) + 'h' + (t % 60 ? String(t % 60).padStart(2, '0') : ''); };
+
+const overlap = (Ra, va, Rb, vb) => Ra.S[va] < Rb.E[vb] && Rb.S[vb] < Ra.E[va];
+const clash = (rule, Ra, va, Rb, vb) => isWork(va) && isWork(vb) && (rule.scope === 'overlap' ? overlap(Ra, va, Rb, vb) : va === vb);
+
+function readRow(st, pid, f) {
+  const a = new Array(f.len);
+  for (let i = 0; i < f.len; i++) a[i] = NUM[cellAt(st, pid, f.s0 + i)?.v || ''];
+  return a;
+}
+
+// Tutti i problemi del mese: [{pid, d, lvl, msg}] e la copertura giorno per giorno
+function checkMonth(st, y, m) {
+  const f = frame(y, m), ppl = activePeople(st.cfg, mkey(y, m)), issues = [], rows = {}, infos = {}, stats = {};
+  for (const p of ppl) {
+    const a = rows[p.id] = readRow(st, p.id, f), R = infos[p.id] = rowInfo(st, p, f), out = [];
+    evalRow(R, a, out);
+    let shifts = 0, hours = 0, ferie = 0;
+    for (let i = f.lo; i < f.hi; i++) {
+      if (isWork(a[i])) {
+        shifts++; hours += span(p, a[i], st.cfg)[2];
+        const c = cellAt(st, p.id, f.s0 + i);
+        if (c.f) out.push({ i, k: 'abs', lvl: 'err', msg: `ha un turno in un giorno segnato come ${c.f === 'F' ? 'ferie' : 'assente'}` });
+      } else if (a[i] === 7) ferie++;
+    }
+    stats[p.id] = { shifts, hours, nights: R.nights, wends: R.wends, ferie };
+    for (const o of out) issues.push({ pid: p.id, d: o.i - f.lo + 1, k: o.k, lvl: o.lvl, msg: o.msg });
+  }
+  for (const r of st.cfg.rules) if (r.type === 'no' && rows[r.a] && rows[r.b])
+    for (let i = f.lo; i < f.hi; i++) if (clash(r, infos[r.a], rows[r.a][i], infos[r.b], rows[r.b][i]))
+      for (const [p, q] of [[r.a, r.b], [r.b, r.a]])
+        issues.push({ pid: p, d: i - f.lo + 1, k: 'pair', lvl: 'err', msg: `è in turno con ${ppl.find(x => x.id === q).name}, ma sono incompatibili` });
+  const cover = [];
+  for (let d = 1; d <= daysIn(y, m); d++) {
+    const need = needAt(st, y, m, d), have = [0, 0, 0, 0, 0];
+    for (const p of ppl) { const v = rows[p.id][f.lo + d - 1]; if (isWork(v)) have[SLOT_OF[v]]++; }
+    cover[d] = SLOTS.map((s, k) => ({ need: need[s.k] || 0, have: have[k] }));
+  }
+  return { ppl, issues, cover, stats };
+}
+
+// Avvisi che comparirebbero assegnando il codice v a una persona in quel giorno
+function tryCell(st, y, m, d, pid, code) {
+  const mk = mkey(y, m), mo = st.months[mk] || { cells: {} };
+  const old = mo.cells?.[pid]?.[d], f = old ? old.f || (/[FX]/.test(old.v) ? old.v : '') : '';
+  const t = { cfg: st.cfg, months: { ...st.months, [mk]: { ...mo, cells: { ...mo.cells, [pid]: { ...mo.cells?.[pid], [d]: { v: code, f } } } } } };
+  const key = x => x.pid + x.k + x.d + x.msg, before = new Set(checkMonth(st, y, m).issues.map(key));
+  return checkMonth(t, y, m).issues.filter(x => !before.has(key(x)) || (x.pid === pid && x.d === d));
+}
+
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// Generatore: ricottura simulata. I posti da coprire partono in righe "scoperte" e vengono
+// scambiati tra le persone; le celle fissate, le ferie e gli altri mesi non si toccano.
+function* solve(st, y, m, seed, iters) {
+  const rnd = rng(seed), f = frame(y, m), ppl = activePeople(st.cfg, mkey(y, m)), n = ppl.length;
+  const g = [], fix = [], R = [];
+  for (const p of ppl) {
+    const a = readRow(st, p.id, f), fx = new Array(f.len).fill(true);
+    for (let i = f.lo; i < f.hi; i++) {
+      const c = cellAt(st, p.id, f.s0 + i);
+      if (!c || (!c.p && isWork(a[i]) && !c.f)) { a[i] = 0; fx[i] = false; }
+    }
+    g.push(a); fix.push(fx); R.push(rowInfo(st, p, f));
+  }
+  let V = 0, nightsTot = 0; const open = [];
+  for (let i = f.lo; i < f.hi; i++) {
+    const need = needAt(st, y, m, i - f.lo + 1), left = [];
+    SLOTS.forEach((s, k) => {
+      let c = need[s.k] || 0; if (k === 4) nightsTot += c;
+      for (let r = 0; r < n; r++) if (isWork(g[r][i]) && SLOT_OF[g[r][i]] === k) c--;
+      while (c-- > 0) left.push(s.codes[0]);
+    });
+    open[i] = left; V = Math.max(V, left.length);
+  }
+  for (let k = 0; k < V; k++) { g.push(Array.from({ length: f.len }, (_, i) => open[i]?.[k] || 0)); fix.push(new Array(f.len).fill(false)); }
+  const N = n + V, nightOk = R.filter((r, x) => r.can[6] && fix[x].some(z => !z)).length;
+  R.forEach(r => r.tgtN = nightOk ? nightsTot / nightOk : 0);
+  const idx = Object.fromEntries(ppl.map((p, i) => [p.id, i]));
+  const rules = st.cfg.rules.filter(r => r.a in idx && r.b in idx && r.a !== r.b).map(r => ({ ...r, x: idx[r.a], y: idx[r.b] }));
+  const pair = i => {
+    let c = 0;
+    for (const r of rules) {
+      const a = g[r.x][i], b = g[r.y][i];
+      if (r.type === 'no') { if (clash(r, R[r.x], a, R[r.y], b)) c += HARD; }
+      else if (isWork(a) && isWork(b)) c -= a === b ? 20 : overlap(R[r.x], a, R[r.y], b) ? 8 : 0;
+    }
+    return c;
+  };
+  const rowCost = r => {
+    if (r < n) return evalRow(R[r], g[r]);
+    let c = 0; for (let i = f.lo; i < f.hi; i++) if (g[r][i]) c += SLOTS[SLOT_OF[g[r][i]]].gap; return c;
+  };
+  const rc = g.map((_, r) => rowCost(r)), pc = []; let cost = rc.reduce((a, b) => a + b, 0);
+  for (let i = f.lo; i < f.hi; i++) cost += pc[i] = pair(i);
+  if (!n || !V) return finish();
+  let best = cost, bestG = g.map(a => a.slice());
+  const D = f.hi - f.lo, R_ = k => Math.floor(rnd() * k);
+  const undo = []; // terne riga, giorno, valore precedente
+  const put = (r, i, v) => { if (g[r][i] !== v) { undo.push(r, i, g[r][i]); g[r][i] = v; } };
+  const swap = (a, b, i) => { if (fix[a][i] || fix[b][i]) return; const t = g[a][i]; put(a, i, g[b][i]); put(b, i, t); };
+  const T0 = 600, T1 = 2;
+  for (let it = 0; it < iters; it++) {
+    if (it % 4000 === 0) yield it / iters;
+    const T = T0 * (T1 / T0) ** (it / iters);
+    undo.length = 0;
+    const q = rnd(), i = f.lo + R_(D);
+    if (q < 0.5) { const a = R_(n), b = R_(N); if (a !== b) swap(a, b, i); }
+    else if (q < 0.7) { // scambia un tratto di giorni, spesso un intero weekend
+      const a = R_(n), b = R_(n), wk = rnd() < 0.4, i0 = wk ? Math.max(f.lo, i - i % 7 + 5) : i, e = Math.min(f.hi, wk ? i - i % 7 + 7 : i + 2 + R_(5));
+      if (a !== b) for (let j = i0; j < e; j++) swap(a, b, j);
+    }
+    else if (q < 0.92) { // affida un blocco di notti a una persona
+      const a = R_(n), e = Math.min(f.hi, i + 1 + R_(5));
+      for (let j = i; j < e; j++) for (let b = 0; b < N; b++) if (b !== a && g[b][j] === 6) { swap(a, b, j); break; }
+    } else { const a = R_(n), v = g[a][i]; if (!fix[a][i] && (v === 3 || v === 4)) put(a, i, 7 - v); }
+    if (!undo.length) continue;
+    let d = 0; const rs = new Set(), ds = new Set();
+    for (let k = 0; k < undo.length; k += 3) { rs.add(undo[k]); ds.add(undo[k + 1]); }
+    const nr = [], np = [];
+    for (const r of rs) { const c = rowCost(r); d += c - rc[r]; nr.push(r, c); }
+    if (rules.length) for (const j of ds) { const c = pair(j); d += c - pc[j]; np.push(j, c); }
+    if (d <= 0 || rnd() < Math.exp(-d / T)) {
+      for (let k = 0; k < nr.length; k += 2) rc[nr[k]] = nr[k + 1];
+      for (let k = 0; k < np.length; k += 2) pc[np[k]] = np[k + 1];
+      cost += d;
+      if (cost < best - 1e-6) { best = cost; for (let r = 0; r < N; r++) bestG[r] = g[r].slice(); }
+    } else for (let k = undo.length - 3; k >= 0; k -= 3) g[undo[k]][undo[k + 1]] = undo[k + 2];
+  }
+  for (let r = 0; r < N; r++) g[r] = bestG[r];
+  // Sicurezza: piuttosto che violare una regola, lascia il turno scoperto
+  for (let r = 0; r < n; r++) for (let guard = 0; guard < 40; guard++) {
+    evalRow(R[r], g[r]); const h0 = R[r].hard; if (!h0) break;
+    let pick = -1, low = h0;
+    for (let i = f.lo; i < f.hi; i++) if (!fix[r][i] && isWork(g[r][i])) { const v = g[r][i]; g[r][i] = 0; evalRow(R[r], g[r]); if (R[r].hard < low) { low = R[r].hard; pick = i; } g[r][i] = v; }
+    if (pick < 0) break; g[r][pick] = 0;
+  }
+  for (const r of rules) if (r.type === 'no') for (let i = f.lo; i < f.hi; i++) if (clash(r, R[r.x], g[r.x][i], R[r.y], g[r.y][i])) {
+    if (!fix[r.y][i]) g[r.y][i] = 0; else if (!fix[r.x][i]) g[r.x][i] = 0;
+  }
+  return finish(best);
+  function finish(c = cost) {
+    const cells = {}, old = st.months[mkey(y, m)]?.cells || {};
+    ppl.forEach((p, r) => {
+      const o = cells[p.id] = {};
+      for (let i = f.lo; i < f.hi; i++) { const d = i - f.lo + 1, was = old[p.id]?.[d]; if (fix[r][i]) o[d] = was; else if (g[r][i]) o[d] = { v: CODES[g[r][i]] }; }
+    });
+    return { cells, cost: c };
+  }
+}
+
+// ---------- Pagina ----------
+const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const MESI = 'Gennaio Febbraio Marzo Aprile Maggio Giugno Luglio Agosto Settembre Ottobre Novembre Dicembre'.split(' ');
+const GG = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'], GIORNI = ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
+const LS = 'turni-v1', clone = x => JSON.parse(JSON.stringify(x));
+let st = { cfg: defaultConfig(), months: {} }, tab = 'cal', brush = '', busy = false, db = null, past = [], future = [], saveErr = false;
+const now = new Date(); let Y = now.getFullYear(), M = now.getMonth() + 1;
+if (now.getDate() > 15) { M++; if (M > 12) { M = 1; Y++; } } // da metà mese si pianifica il successivo
+
+const TOOLS = [['', 'Modifica'], ['F', 'Ferie'], ['X', 'Assente'], ['R', 'Riposo'], ['0', 'Cancella']];
+const HINT = { '': 'Clicca una cella per scegliere il turno, oppure una data per cambiare le persone richieste quel giorno. I turni sottolineati sono fissati a mano: la generazione non li tocca.', F: 'Clicca o trascina sulle celle per segnare le ferie. Un secondo clic le toglie.', X: 'Clicca o trascina sulle celle per segnare le assenze. Un secondo clic le toglie.', R: 'Clicca o trascina per imporre un giorno di riposo. Un secondo clic lo toglie.', 0: 'Clicca o trascina per svuotare le celle.' };
+
+// ----- Salvataggio: archivio della pagina se disponibile, altrimenti questo browser
+const saved = {}; let chainSave = Promise.resolve();
+function persist() {
+  if (!db) { try { localStorage.setItem(LS, JSON.stringify(st)); saveErr = false; } catch { saveErr = true; } return; }
+  const docs = { 'turni/config': st.cfg }; for (const k in st.months) docs['mesi/' + k] = st.months[k];
+  for (const k in saved) if (!(k in docs)) docs[k] = { cells: {}, need: {} };
+  for (const k in docs) { const j = JSON.stringify(docs[k]); if (saved[k] === j) continue; saved[k] = j;
+    chainSave = chainSave.then(() => db.doc(k).set(JSON.parse(j))).then(() => { if (saveErr) { saveErr = false; say(''); } }, () => { if (saved[k] === j) delete saved[k]; saveErr = true; say('Non riesco a salvare online. Le modifiche restano solo finché la pagina è aperta: scarica un backup.'); }); }
+}
+const valid = s => s && s.cfg && Array.isArray(s.cfg.people) && s.cfg.people.every(p => p.id && CONTRACTS[p.contract] && Array.isArray(p.no)) && Array.isArray(s.cfg.rules) && s.cfg.base && s.months && typeof s.months === 'object';
+const norm = s => { for (const k in s.months) { s.months[k].cells ||= {}; s.months[k].need ||= {}; } return s; };
+function commit(fn) { past.push(JSON.stringify(st)); if (past.length > 60) past.shift(); future = []; fn(); persist(); render(); }
+function travel(a, b) { if (!a.length || busy) return; b.push(JSON.stringify(st)); st = JSON.parse(a.pop()); persist(); render(); say(''); }
+function month() { return st.months[mkey(Y, M)] ||= { cells: {}, need: {} }; }
+function setCell(pid, d, c) { const r = month().cells[pid] ||= {}; if (c) r[d] = c; else delete r[d]; }
+function say(t) { $('msg').hidden = !t; $('msg').textContent = t; }
+
+// ----- Disegno
+function render() {
+  $('mese').value = M; $('anno').value = Y; $('undo').disabled = busy || !past.length; $('redo').disabled = busy || !future.length; $('gen').disabled = busy;
+  document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); $(b.dataset.tab).hidden = !on; });
+  if (tab === 'cal') drawCal(); if (tab === 'ppl') drawPeople(); if (tab === 'reg') drawRules();
+}
+function drawCal() {
+  $('tools').innerHTML = TOOLS.map(([k, t]) => `<button data-brush="${k}" aria-pressed="${brush === k}">${t}</button>`).join('') + '<button id="clr">Svuota turni generati</button>';
+  $('hint').textContent = HINT[brush];
+  const { ppl, issues, cover, stats } = checkMonth(st, Y, M), n = daysIn(Y, M), ds = Array.from({ length: n }, (_, i) => i + 1);
+  const wd = d => monday0(serial(Y, M, d)), we = d => wd(d) > 4 ? ' class="we"' : '', own = st.months[mkey(Y, M)]?.need || {};
+  const lvl = {}; for (const i of issues) { const k = i.pid + '|' + i.d; if (lvl[k]?.l !== 'bad') lvl[k] = { l: i.lvl === 'err' ? 'bad' : 'warn', t: lvl[k]?.t || [] }; lvl[k].t.push(i.msg); }
+  const cell = (p, d) => {
+    const c = cellAt(st, p.id, serial(Y, M, d)), x = lvl[p.id + '|' + d], v = NUM[c?.v || ''];
+    let t = ''; if (isWork(v)) { const [a, b] = span(p, v, st.cfg); t = (v === 6 ? 'Notte' : fmtH(a)) + `<small>${fmtH(b)}</small>`; } else if (v) t = { F: 'Ferie', X: 'Ass.', R: 'Rip.' }[c.v];
+    return `<td${we(d)}><button data-p="${esc(p.id)}" data-d="${d}" class="${v ? 's' + c.v : ''}${c?.p ? ' pin' : ''} ${x?.l || ''}" title="${esc(x ? x.t.join('; ') : '')}" aria-label="${esc(`${p.name}, ${d} ${MESI[M - 1]}: ${LABEL[v]}${x ? '. Attenzione: ' + x.t.join('; ') : ''}`)}">${t || '&nbsp;'}</button></td>`;
+  };
+  const started = Object.values(stats).some(s => s.shifts);
+  $('grid').innerHTML = `<thead><tr><th class="name">${MESI[M - 1]} ${Y}</th>${ds.map(d => `<th${we(d)}><button data-day="${d}" title="Persone richieste il ${d}" class="${own[d] ? 'pin' : ''}">${d}<small>${GG[wd(d)]}</small></button></th>`).join('')}</tr></thead><tbody>`
+    + ppl.map(p => `<tr><th class="name" scope="row">${esc(p.name)}<small>${CONTRACTS[p.contract].name}</small></th>${ds.map(d => cell(p, d)).join('')}</tr>`).join('') + '</tbody><tbody class="cov">'
+    + SLOTS.map((s, k) => `<tr><th class="name" scope="row">${s.name}</th>${ds.map(d => { const c = cover[d][k], miss = started && c.have < c.need; return `<td${we(d)}><button data-day="${d}" class="${miss ? (k === 2 ? 'soft' : 'miss') : c.have > c.need ? 'soft' : ''}" aria-label="${s.name}, giorno ${d}: ${c.have} su ${c.need}">${c.need || c.have ? c.have + '/' + c.need : '–'}</button></td>`; }).join('')}</tr>`).join('') + '</tbody>';
+  $('stats').innerHTML = '<thead><tr><th>Persona</th><th>Turni</th><th>Ore</th><th>Notti</th><th>Weekend</th><th>Ferie</th></tr></thead><tbody>' + ppl.map(p => { const s = stats[p.id]; return `<tr><td>${esc(p.name)}</td><td>${s.shifts}</td><td>${s.hours.toLocaleString('it-IT')}</td><td>${s.nights}</td><td>${s.wends}</td><td>${s.ferie}</td></tr>`; }).join('') + '</tbody>';
+  const list = issues.map(i => ({ ...i, h: `<b>${i.d} ${GG[wd(i.d)]}</b> ${esc(ppl.find(p => p.id === i.pid).name)}: ${esc(i.msg)}` }));
+  if (started) for (const d of ds) cover[d].forEach((c, k) => { const x = c.need - c.have; if (x) list.push({ d, day: 1, lvl: x > 0 && k !== 2 ? 'err' : 'warn', h: `<b>${d} ${GG[wd(d)]}</b> ${x > 0 ? `manca ${x > 1 ? x + ' persone' : '1 persona'}` : `${-x} in più`}, turno ${s1(k)}` }); });
+  list.sort((a, b) => (a.lvl === 'err' ? 0 : 1) - (b.lvl === 'err' ? 0 : 1) || a.d - b.d);
+  $('isst').textContent = 'Da controllare' + (list.length ? ` (${list.length})` : '');
+  $('iss').innerHTML = list.map(i => `<li class="${i.lvl === 'err' ? 'e' : 'w'}"><button ${i.day ? `data-day="${i.d}"` : `data-p="${esc(i.pid)}" data-d="${i.d}"`}>${i.h}</button></li>`).join('') || `<li class="dim">${started ? 'Tutto a posto: nessuna regola violata e nessun turno scoperto.' : 'Segna ferie e assenze, poi premi “Genera turni”.'}</li>`;
+}
+const s1 = k => k === 4 ? 'di notte' : 'delle ' + SLOTS[k].name;
+function drawPeople() {
+  $('plist').innerHTML = activePeople(st.cfg, mkey(Y, M)).map(p => `<div class="card" data-pid="${esc(p.id)}"><div class="ph"><label class="f">Nome<input id="n-${esc(p.id)}" data-k="name" maxlength="40" value="${esc(p.name)}"></label><label class="f">Contratto<select id="c-${esc(p.id)}" data-k="contract">${Object.entries(CONTRACTS).map(([k, c]) => `<option value="${k}"${k === p.contract ? ' selected' : ''}>${c.name}, ${c.days} giorni</option>`).join('')}</select></label><button data-del>Rimuovi</button></div><div class="row"><span class="dim">Può fare:</span>${[1, 2, 3, 4, 5, 6].map(v => `<label class="ck"><input type="checkbox" id="k-${esc(p.id)}-${v}" data-can="${CODES[v]}"${p.no.includes(CODES[v]) ? '' : ' checked'}>${LABEL[v]}</label>`).join('')}</div></div>`).join('');
+}
+const steps = (need, tag) => SLOTS.map(s => `<span>${s.name}${s.k === 'C' ? ' <span class="dim">(sacrificabile)</span>' : ''}</span><span class="st"><button data-step="-1" data-s="${s.k}" data-t="${tag}" aria-label="Meno persone, ${s.name}">−</button><output>${need[s.k] || 0}</output><button data-step="1" data-s="${s.k}" data-t="${tag}" aria-label="Più persone, ${s.name}">+</button></span>`).join('');
+function drawRules() {
+  const c = st.cfg, ppl = activePeople(c, mkey(Y, M)), nm = id => ppl.find(p => p.id === id)?.name;
+  $('nwk').innerHTML = steps(c.base.wk, 'wk'); $('nwe').innerHTML = steps(c.base.we, 'we');
+  $('nh').innerHTML = [6, 6.5, 7, 7.5, 8, 8.5, 9, 10].map(h => `<option value="${h}">${fmtDur(h)}, fino alle ${fmtH(22 + h)}</option>`).join(''); $('nh').value = c.nightH; $('mf').value = c.minFree; $('pf').value = Math.max(c.prefFree, c.minFree);
+  const a = $('ra').value, b = $('rb').value, o = ppl.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  $('ra').innerHTML = $('rb').innerHTML = o; if (nm(a)) $('ra').value = a; if (nm(b)) $('rb').value = b; else if (ppl[1]) $('rb').value = ppl[1].id;
+  $('rlist').innerHTML = c.rules.map((r, i) => nm(r.a) && nm(r.b) ? `<div class="row"><span><b>${esc(nm(r.a))}</b> ${r.type === 'yes' ? 'preferibilmente insieme a' : r.scope === 'overlap' ? 'mai in orari sovrapposti con' : 'mai nello stesso turno di'} <b>${esc(nm(r.b))}</b></span><button data-rdel="${i}">Togli</button></div>` : '').join('') || '<p class="dim">Nessun vincolo impostato.</p>';
+}
+
+// ----- Finestre
+const dlg = $('dlg'), dayName = d => `${GIORNI[monday0(serial(Y, M, d))]} ${d} ${MESI[M - 1].toLowerCase()}`;
+const uniq = a => [...new Set(a)];
+function openCell(pid, d) {
+  const p = st.cfg.people.find(x => x.id === pid), c = cellAt(st, pid, serial(Y, M, d)), abs = c && (c.f || (/[FX]/.test(c.v) ? c.v : ''));
+  const opt = v => {
+    const is = tryCell(st, Y, M, d, pid, CODES[v]), mine = uniq(is.filter(i => i.pid === pid).map(i => (i.d !== d && i.k !== 'days' ? `il ${i.d} ` : '') + i.msg)), e = is.some(i => i.lvl === 'err'), [a, b] = span(p, v, st.cfg);
+    return `<button data-set="${CODES[v]}" class="${e ? 'e' : is.length ? 'w' : ''}" aria-current="${c?.v === CODES[v]}">${v === 6 ? 'Notte, ' : ''}${fmtH(a)} – ${fmtH(b)}${mine.length ? `<small>${esc(mine.join('; '))}</small>` : ''}</button>`;
+  };
+  dlg.innerHTML = `<h2>${esc(p.name)}, ${dayName(d)}</h2>${abs ? `<p class="dim">Giorno segnato come ${abs === 'F' ? 'ferie' : 'assente'}.</p>` : ''}<div class="opts">${[1, 2, 3, 4, 5, 6].map(opt).join('')}</div>
+  ${c?.v ? `<label class="ck"><input type="checkbox" id="pin"${c.p || /[FXR]/.test(c.v) ? ' checked' : ''}${/[FXR]/.test(c.v) ? ' disabled' : ''}>Fissato: non cambiarlo quando rigenero</label>` : ''}
+  <div class="row"><button data-set="0">Libero</button><button data-set="R">Riposo fisso</button><button data-set="F">Ferie</button><button data-set="X">Assente</button><button data-close style="margin-left:auto">Chiudi</button></div>`;
+  dlg.onclick = e => {
+    if (e.target === dlg || e.target.closest('[data-close]')) return dlg.close();
+    const s = e.target.closest('[data-set]')?.dataset.set; if (!s) return;
+    dlg.close(); commit(() => setCell(pid, d, s === '0' ? null : /[FXR]/.test(s) ? { v: s } : { v: s, p: 1, ...(abs ? { f: abs } : {}) }));
+  };
+  const pin = $('pin'); if (pin) pin.onchange = () => commit(() => { const x = { ...c }; if (pin.checked) x.p = 1; else delete x.p; setCell(pid, d, x); });
+  if (!dlg.open) dlg.showModal();
+}
+function openDay(d) {
+  const need = needAt(st, Y, M, d), own = month().need[d], { cover, ppl, stats } = checkMonth(st, Y, M);
+  let why = '';
+  if (Object.values(stats).some(s => s.shifts)) cover[d].forEach((c, k) => { if (c.have >= c.need) return;
+    why += `<h3 style="margin-top:16px">Chi può coprire il turno ${s1(k)}</h3><div class="opts">` + ppl.map(p => {
+      const cur = cellAt(st, p.id, serial(Y, M, d)), cv = NUM[cur?.v || ''];
+      const tries = SLOTS[k].codes.map(v => ({ v, is: tryCell(st, Y, M, d, p.id, CODES[v]).filter(i => i.lvl === 'err') })).sort((a, b) => a.is.length - b.is.length)[0];
+      const r = uniq(tries.is.map(i => (i.d !== d && i.k !== 'days' ? `il ${i.d} ` : '') + i.msg)); if (isWork(cv)) r.unshift('fa già il turno ' + LABEL[cv]);
+      return { p, r };
+    }).sort((a, b) => a.r.length - b.r.length).map(({ p, r }) => `<button data-who="${esc(p.id)}" class="${r.length ? 'e' : ''}">${esc(p.name)}<small>${r.length ? esc(r.join('; ')) : 'disponibile, nessuna regola violata'}</small></button>`).join('') + '</div>'; });
+  dlg.innerHTML = `<h2>${dayName(d)[0].toUpperCase() + dayName(d).slice(1)}</h2><p class="dim" style="margin-bottom:8px">Persone richieste solo per questo giorno. Zero disattiva il turno.</p><div class="need">${steps(need, 'day')}</div><div class="row" style="margin-top:14px"><button data-none>Nessun turno</button>${own ? '<button data-std>Torna allo standard</button>' : ''}<button data-close style="margin-left:auto">Chiudi</button></div>${why}`;
+  dlg.onclick = e => {
+    const t = e.target.closest('button'); if (e.target === dlg || t?.matches('[data-close]')) return dlg.close(); if (!t) return;
+    if (t.dataset.who) return openCell(t.dataset.who, d);
+    if (t.matches('[data-none]')) commit(() => month().need[d] = { A: 0, B: 0, C: 0, D: 0, N: 0 });
+    if (t.matches('[data-std]')) commit(() => delete month().need[d]);
+    if (t.dataset.step) { const s = t.dataset.s, dir = t.dataset.step; commit(() => { const o = { ...needAt(st, Y, M, d) }; o[s] = Math.min(9, Math.max(0, (o[s] || 0) + +dir)); month().need[d] = o; }); openDay(d); dlg.querySelector(`[data-s="${s}"][data-step="${dir}"]`).focus(); return; }
+    openDay(d);
+  };
+  if (!dlg.open) dlg.showModal();
+}
+
+// ----- Generazione
+async function generate() {
+  if (busy) return; const key = mkey(Y, M), y = Y, m = M;
+  if (!activePeople(st.cfg, key).length) return say('Aggiungi almeno una persona nella scheda Personale.');
+  busy = true; tab = 'cal'; render(); document.querySelector('main').inert = true; $('mese').disabled = $('anno').disabled = true;
+  let best = null; const tries = 4, seed = Math.floor(Math.random() * 1e9), src = clone(st);
+  try {
+    for (let k = 0; k < tries; k++) {
+      const g = solve(src, y, m, seed + k * 7919, 400000); let r, t = performance.now();
+      while (!(r = g.next()).done) if (performance.now() - t > 40) { say(`Sto cercando la combinazione migliore: ${Math.round((k + r.value) / tries * 100)}%`); await new Promise(z => setTimeout(z)); t = performance.now(); }
+      if (!best || r.value.cost < best.cost) best = r.value;
+    }
+  } catch (e) { console.error(e); }
+  busy = false; document.querySelector('main').inert = false; $('mese').disabled = $('anno').disabled = false;
+  if (!best) { render(); return say('La generazione non è riuscita. Riprova.'); }
+  commit(() => month().cells = best.cells);
+  const c = checkMonth(st, y, m), gap = [0, 0, 0, 0, 0]; c.cover.forEach(x => x.forEach((z, k) => gap[k] += Math.max(0, z.need - z.have)));
+  const parts = gap.map((g, k) => g ? `${g} ${s1(k)}` : '').filter(Boolean), err = c.issues.filter(i => i.lvl === 'err').length;
+  say((parts.length ? `Turni generati. Restano scoperti: ${parts.join(', ')}. Clicca una casella evidenziata per vedere chi può coprirla.` : 'Turni generati: tutti i turni richiesti sono coperti.') + (err ? ' Alcune celle fissate a mano violano una regola: le trovi in “Da controllare”.' : ''));
+}
+
+// ----- Eventi
+$('mese').innerHTML = MESI.map((x, i) => `<option value="${i + 1}">${x}</option>`).join('');
+$('anno').innerHTML = Array.from({ length: 16 }, (_, i) => now.getFullYear() - 2 + i).map(y => `<option>${y}</option>`).join('');
+$('mese').onchange = e => { M = +e.target.value; say(''); render(); }; $('anno').onchange = e => { Y = +e.target.value; say(''); render(); };
+$('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past); $('gen').onclick = generate;
+document.querySelector('nav').onclick = e => { const t = e.target.closest('[data-tab]'); if (t && !busy) { tab = t.dataset.tab; render(); } };
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !dlg.open && !/INPUT|SELECT/.test(e.target.tagName)) { const k = e.key.toLowerCase(); if (k === 'z') { e.preventDefault(); e.shiftKey ? travel(future, past) : travel(past, future); } if (k === 'y') { e.preventDefault(); travel(future, past); } } });
+$('tools').onclick = e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.id === 'clr') { commit(() => { const cs = month().cells; for (const p in cs) for (const d in cs[p]) if (isWork(NUM[cs[p][d].v]) && !cs[p][d].p) delete cs[p][d]; }); say('Turni generati svuotati. Ferie, assenze e celle fissate sono rimaste.'); return; }
+  brush = t.dataset.brush; render(); document.querySelector(`[data-brush="${brush}"]`).focus();
+};
+// Pennello: clic o trascinamento (col mouse); un solo passo di annullamento per gesto
+let drag = null;
+const paint = b => { if (!b) return; const { p, d } = b.dataset; if (drag.off || brush === '0') setCell(p, d, null); else setCell(p, d, { v: brush }); drawCal(); };
+const cellBtn = e => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#grid [data-p]');
+$('grid').addEventListener('pointerdown', e => { const b = e.target.closest('[data-p]'); if (!b || !brush || e.pointerType !== 'mouse' || e.button) return; e.preventDefault(); start(b); });
+const start = b => { past.push(JSON.stringify(st)); future = []; drag = { off: cellAt(st, b.dataset.p, serial(Y, M, +b.dataset.d))?.v === brush, last: b.dataset.p + b.dataset.d }; paint(b); };
+const stop = () => { if (!drag) return; drag = null; persist(); render(); };
+addEventListener('pointermove', e => { if (!drag) return; const b = cellBtn(e); if (b && b.dataset.p + b.dataset.d !== drag.last) { drag.last = b.dataset.p + b.dataset.d; paint(b); } });
+addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+$('grid').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; if (b.dataset.day) return openDay(+b.dataset.day);
+  if (!brush) return openCell(b.dataset.p, +b.dataset.d);
+  if (e.pointerType === 'mouse' && e.detail) return; // già gestito dal trascinamento
+  const { p, d } = b.dataset; start(b); stop(); document.querySelector(`#grid [data-p="${CSS.escape(p)}"][data-d="${d}"]`)?.focus();
+});
+$('iss').onclick = e => { const b = e.target.closest('button'); if (b) b.dataset.day ? openDay(+b.dataset.day) : openCell(b.dataset.p, +b.dataset.d); };
+$('plist').onchange = e => {
+  const id = e.target.closest('[data-pid]').dataset.pid, p = st.cfg.people.find(x => x.id === id), t = e.target, k = t.dataset.k;
+  if (k === 'name' && !t.value.trim()) { t.value = p.name; return; }
+  past.push(JSON.stringify(st)); future = [];
+  if (k) p[k] = t.value.trim(); else p.no = t.checked ? p.no.filter(x => x !== t.dataset.can) : [...p.no, t.dataset.can];
+  persist(); $('undo').disabled = false; $('redo').disabled = true;
+};
+$('plist').onclick = e => { if (!e.target.matches('[data-del]')) return; const p = st.cfg.people.find(x => x.id === e.target.closest('[data-pid]').dataset.pid);
+  commit(() => p.offFrom = mkey(Y, M)); say(`${p.name} non compare più da ${MESI[M - 1].toLowerCase()} ${Y} in poi; i mesi precedenti restano invariati. Puoi tornare indietro con “Annulla”.`); };
+$('padd').onclick = () => { const id = 'p' + Date.now().toString(36); commit(() => st.cfg.people.push({ id, name: 'Nuova persona', contract: 'ft', no: [] })); const i = $('n-' + id); i.focus(); i.select(); };
+$('reg').onclick = e => { const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.step) { const { t: g, s, step } = t.dataset; commit(() => { const b = st.cfg.base[g]; b[s] = Math.min(9, Math.max(0, (b[s] || 0) + +step)); }); document.querySelector(`#reg [data-t="${g}"][data-s="${s}"][data-step="${step}"]`).focus(); }
+  if (t.dataset.rdel) commit(() => st.cfg.rules.splice(+t.dataset.rdel, 1));
+  if (t.id === 'radd') { const a = $('ra').value, b = $('rb').value, [type, scope] = $('rt').value.split('|'); if (!a || !b || a === b) return say('Scegli due persone diverse.');
+    say(''); commit(() => { st.cfg.rules = st.cfg.rules.filter(r => !(r.a === a && r.b === b || r.a === b && r.b === a)); st.cfg.rules.push({ a, b, type, scope }); }); } };
+for (const [id, k] of [['nh', 'nightH'], ['mf', 'minFree'], ['pf', 'prefFree']]) $(id).onchange = e => commit(() => { st.cfg[k] = +e.target.value; if (st.cfg.prefFree < st.cfg.minFree) st.cfg.prefFree = st.cfg.minFree; });
+
+// ----- Stampa, tabella, backup
+let downloads = null; const hosted = !!window.claude?.use;
+async function save(filename, data, type) {
+  if (hosted) { if (!downloads) return say('Da qui non posso scaricare file. Riprova tra qualche secondo.'); try { await downloads.save({ filename, data }); } catch { say('File non scaricato.'); } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('prt').onclick = () => { tab = 'cal'; render(); print(); };
+$('csv').onclick = () => {
+  const { ppl, stats } = checkMonth(st, Y, M), n = daysIn(Y, M), ds = Array.from({ length: n }, (_, i) => i + 1), q = s => { s = String(s); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const L = [['Persona', ...ds.map(d => `${d} ${GG[monday0(serial(Y, M, d))]}`), 'Turni', 'Ore', 'Notti', 'Weekend']];
+  for (const p of ppl) { const s = stats[p.id]; L.push([p.name, ...ds.map(d => { const v = NUM[cellAt(st, p.id, serial(Y, M, d))?.v || '']; if (!v) return ''; if (!isWork(v)) return LABEL[v]; const [a, b] = span(p, v, st.cfg); return `${v === 6 ? 'Notte ' : ''}${fmtH(a)}-${fmtH(b)}`; }), s.shifts, String(s.hours).replace('.', ','), s.nights, s.wends]); }
+  save(`Turni ${MESI[M - 1]} ${Y}.csv`, '\ufeff' + L.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
+};
+$('exp').onclick = () => { const t = new Date(); save(`Backup turni ${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}.json`, JSON.stringify(st), 'application/json'); };
+$('impb').onclick = () => $('imp').click();
+$('imp').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const s = JSON.parse(await f.text()); if (!valid(s)) throw 0; norm(s); commit(() => st = s); say('Backup caricato. Con “Annulla” torni ai dati di prima.'); } catch { say('Questo file non è un backup valido di Turni.'); } };
+
+// ----- Avvio
+const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('tempo scaduto')), ms))]);
+async function boot() {
+  try { const s = JSON.parse(localStorage.getItem(LS)); if (valid(s)) st = norm(s); } catch { }
+  $('where').textContent = 'I dati sono salvati solo in questo browser: se cancelli i dati di navigazione o cambi computer li perdi. Salva un backup dopo ogni mese.';
+  if (hosted) {
+    $('prt').hidden = true; $('prnote').textContent = 'Scarica una tabella da aprire in Excel, da cui puoi anche stampare.';
+    window.claude.use('downloads').then(d => downloads = d, () => { });
+    document.body.inert = true; say('Carico i turni salvati…'); render();
+    try {
+      const h = await limit(window.claude.use('db'), 10000);
+      if (h) {
+        const [c, ms] = await limit(Promise.all([h.doc('turni/config').get(), h.collection('mesi').get()]), 10000);
+        if (!c.exists && c.metadata?.fromCache) throw new Error('lettura parziale');
+        if (c.exists) { const s = { cfg: clone(c.data()), months: {} }; ms.docs.forEach(x => s.months[x.id] = clone(x.data())); if (valid(s)) st = norm(s); else throw new Error('dati non validi');
+          saved['turni/config'] = JSON.stringify(st.cfg); for (const k in st.months) saved['mesi/' + k] = JSON.stringify(st.months[k]); }
+        db = h; $('where').textContent = 'I dati sono salvati insieme a questa pagina e li ritrovi da qualsiasi dispositivo con il tuo account. Un backup ogni tanto resta una buona idea.';
+      }
+      say('');
+    } catch { say('Non riesco a leggere i turni salvati online. Ricarica la pagina prima di fare modifiche: quelle fatte ora restano solo in questo browser.'); }
+    document.body.inert = false;
+  }
+  render();
+}
+boot();
+}
+</script></body></html>
